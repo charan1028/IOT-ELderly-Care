@@ -1,0 +1,179 @@
+#define BLYNK_TEMPLATE_ID "TMPL3NarWZVYf"
+#define BLYNK_TEMPLATE_NAME "ELDERLY CARE"
+#define BLYNK_AUTH_TOKEN "0RCKuBwP6tSzTHJ7qBSacyIpweKU5dH1"
+
+#ifdef ESP32
+  #include <WiFi.h>
+  #include <BlynkSimpleEsp32.h>
+#else
+  #include <ESP8266WiFi.h>
+  #include <BlynkSimpleEsp8266.h>
+#endif
+
+#define BLYNK_PRINT Serial
+ 
+char auth[] = "0RCKuBwP6tSzTHJ7qBSacyIpweKU5dH1";    // authuntifaction id
+char ssid[] = "project07";   //wifi name
+char pass[] = "project07";   //wifi password
+
+#include<LiquidCrystal_I2C.h>
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+#include <Wire.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_ADXL345_U.h>
+Adafruit_ADXL345_Unified accel = Adafruit_ADXL345_Unified();
+
+#include <OneWire.h>
+#include <DallasTemperature.h>
+const int oneWireBus = D5;     
+OneWire oneWire(oneWireBus);
+DallasTemperature sensors(&oneWire);
+float temperatureC,temperatureF;
+
+#define buzzer D6
+
+int a=0;
+int b=0;
+int c=0;
+String status="NORMAL";
+
+void setup()
+{
+  Serial.begin(9600);
+
+  pinMode(buzzer,OUTPUT);
+  digitalWrite(buzzer,LOW);
+
+  pinMode(D0,OUTPUT);
+  digitalWrite(D0,LOW);
+
+  lcd.init();
+  lcd.backlight();
+  delay(100);
+  
+  if(!accel.begin())
+  {
+    Serial.println("No valid sensor found");
+    lcd.clear();
+    lcd.print("ADXL345 ERROR");
+    delay(100);
+    while(1);
+  }
+
+  lcd.clear();
+  lcd.print("CONNECTING TO...");
+  lcd.setCursor(0,1);
+  lcd.print(ssid);
+  delay(500);
+  
+  Serial.println("CONNECTING TO...");
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid, pass);
+  
+  while(WiFi.status() != WL_CONNECTED)
+  {
+    delay(100);
+    Serial.println(".");
+  }
+  Serial.println(WiFi.localIP());
+
+  Serial.println(" WIFI CONNECTED ");
+  Serial.println(WiFi.localIP());
+  delay(1000);
+
+  Blynk.config(auth);
+
+  lcd.clear();
+  lcd.print(" WIFI CONNECTED ");
+  lcd.setCursor(0,1);
+  lcd.print(WiFi.localIP());
+  delay(1500);
+
+  lcd.clear();
+  lcd.print("  ELDERLY CARE  ");
+  lcd.setCursor(0,1);
+  lcd.print("   MONITORING   ");
+  delay(1500);
+  
+  sensors.begin();
+}
+
+void loop() 
+{
+  Blynk.run();
+
+  c=c+1;
+  
+  sensors.requestTemperatures(); 
+  temperatureC = sensors.getTempCByIndex(0);
+  temperatureF = sensors.getTempFByIndex(0);
+  Serial.print(temperatureC);
+  Serial.println("ºC");
+  Serial.print(temperatureF);
+  Serial.println("ºF");
+  
+  sensors_event_t event; 
+  accel.getEvent(&event);
+  Serial.print("X: "); Serial.print(event.acceleration.x); Serial.print("");
+  Serial.print("Y: "); Serial.print(event.acceleration.y); Serial.print("");
+  Serial.print("Z: "); Serial.print(event.acceleration.z); Serial.print("");
+  Serial.println("m/s^2 ");
+  delay(500);
+  
+  if(event.acceleration.x >= 4.0 || event.acceleration.x <= -4.0 || event.acceleration.y >= 4.0 || event.acceleration.y <= -4.0)
+  {
+    status="ALERT";
+    a=a+1;
+    Serial.println("ALERT");
+    digitalWrite(buzzer,HIGH);
+  }
+  else
+  {
+    status="NORMAL";
+    a=0;
+    Serial.println("NORMAL");
+    digitalWrite(buzzer,LOW);
+  }
+
+  if(temperatureC >= 35 || temperatureC <= 30)
+  {
+    b=b+1;
+    Serial.println("ALERT");
+    beep();
+  }
+  else
+  {
+    b=0;
+    Serial.println("NORMAL");
+  }
+
+  if(a==1)
+  {
+    Blynk.logEvent("fall_alert");
+    Blynk.virtualWrite(V0,temperatureC);
+  }
+
+  if(b==1)
+  {
+    Blynk.logEvent("temp_alert");
+    Blynk.virtualWrite(V0,temperatureC);
+  }
+
+  if(c==20)
+  {
+    c=0;
+    Blynk.virtualWrite(V0,temperatureC);
+  }
+  
+  lcd.clear();
+  lcd.print("TEMP: ");lcd.print(temperatureC);
+  lcd.setCursor(0,1);
+  lcd.print("STATUS: ");lcd.print(status);
+  digitalWrite(D0,LOW);delay(300);digitalWrite(D0,LOW);delay(200);
+}
+void beep()
+{
+  digitalWrite(buzzer,HIGH);delay(300);digitalWrite(buzzer,LOW);delay(200);
+}
